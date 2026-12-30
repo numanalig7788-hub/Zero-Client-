@@ -1,7 +1,11 @@
 package com.example.zeroclient.module;
 
+import com.example.zeroclient.module.impl.AimAssist;
 import com.example.zeroclient.module.impl.Fullbright;
 import com.example.zeroclient.module.impl.HudModule;
+import com.example.zeroclient.module.impl.PingModule;
+import com.example.zeroclient.module.impl.TriggerBot;
+import com.example.zeroclient.util.PingUtil;
 import com.example.zeroclient.util.TpsTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
@@ -12,12 +16,18 @@ import java.util.List;
 public class ModuleManager {
     private static final List<Module> modules = new ArrayList<>();
     public static HudModule HUD;
+    public static PingModule PING;
 
     public static void init() {
         modules.clear();
         HUD = new HudModule();
+        PING = new PingModule();
+
+        modules.add(new AimAssist());
+        modules.add(new TriggerBot());
         modules.add(HUD);
         modules.add(new Fullbright());
+        modules.add(PING);
     }
 
     public static List<Module> getModules() { return modules; }
@@ -47,6 +57,7 @@ public class ModuleManager {
 
     public static void onTick(Minecraft mc) {
         if (mc.player == null || mc.level == null) return;
+        PingUtil.tick(mc);
         for (Module m : modules) {
             if (m.isEnabled()) m.onTick();
         }
