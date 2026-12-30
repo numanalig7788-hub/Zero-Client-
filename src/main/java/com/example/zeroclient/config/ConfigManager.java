@@ -18,10 +18,24 @@ import java.nio.file.Path;
 
 public class ConfigManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path CONFIG_FILE = FabricLoader.getInstance()
-            .getConfigDir().resolve("zero-client.json");
+    private static final Path CONFIG_DIR = FabricLoader.getInstance()
+            .getConfigDir().resolve("zero-client");
+    private static String currentProfile = "default";
+
+    public static String getProfile() { return currentProfile; }
+
+    private static Path fileFor(String profile) {
+        String safe = profile.toLowerCase().replaceAll("[^a-z0-9_-]", "");
+        if (safe.isEmpty()) safe = "default";
+        return CONFIG_DIR.resolve(safe + ".json");
+    }
 
     public static void save() {
+        save(currentProfile);
+    }
+
+    public static void save(String profile) {
+        currentProfile = profile;
         try {
             JsonObject root = new JsonObject();
             JsonObject mods = new JsonObject();
@@ -29,6 +43,7 @@ public class ConfigManager {
             for (Module m : ModuleManager.getModules()) {
                 JsonObject obj = new JsonObject();
                 obj.addProperty("enabled", m.isEnabled());
+                obj.addProperty("keybind", m.getKeybind());
 
                 JsonObject sets = new JsonObject();
                 for (Setting s : m.getSettings()) {
@@ -41,16 +56,22 @@ public class ConfigManager {
             }
 
             root.add("modules", mods);
-            Files.createDirectories(CONFIG_FILE.getParent());
-            Files.writeString(CONFIG_FILE, GSON.toJson(root));
+            Files.createDirectories(CONFIG_DIR);
+            Files.writeString(fileFor(profile), GSON.toJson(root));
         } catch (Exception ignored) {
         }
     }
 
     public static void load() {
+        load(currentProfile);
+    }
+
+    public static void load(String profile) {
+        currentProfile = profile;
         try {
-            if (!Files.exists(CONFIG_FILE)) return;
-            JsonObject root = JsonParser.parseString(Files.readString(CONFIG_FILE)).getAsJsonObject();
+            Path p = fileFor(profile);
+            if (!Files.exists(p)) return;
+            JsonObject root = JsonParser.parseString(Files.readString(p)).getAsJsonObject();
             if (!root.has("modules")) return;
 
             JsonObject mods = root.getAsJsonObject("modules");
@@ -59,6 +80,7 @@ public class ConfigManager {
                 JsonObject obj = mods.getAsJsonObject(m.getName());
 
                 if (obj.has("enabled")) m.setEnabled(obj.get("enabled").getAsBoolean());
+                if (obj.has("keybind")) m.setKeybind(obj.get("keybind").getAsInt());
                 if (obj.has("settings")) {
                     JsonObject sets = obj.getAsJsonObject("settings");
                     for (Setting s : m.getSettings()) {

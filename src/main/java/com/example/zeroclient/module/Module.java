@@ -1,6 +1,7 @@
 package com.example.zeroclient.module;
 
 import com.example.zeroclient.setting.Setting;
+import com.example.zeroclient.util.Notifications;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 
@@ -13,6 +14,7 @@ public abstract class Module {
     private final String name;
     private final Category category;
     private boolean enabled;
+    private int keybind = -1;
     private final List<Setting> settings = new ArrayList<>();
 
     public Module(String name, Category category) {
@@ -30,6 +32,8 @@ public abstract class Module {
     public String getName() { return name; }
     public Category getCategory() { return category; }
     public boolean isEnabled() { return enabled; }
+    public int getKeybind() { return keybind; }
+    public void setKeybind(int keybind) { this.keybind = keybind; }
 
     public void toggle() {
         setEnabled(!enabled);
@@ -40,13 +44,15 @@ public abstract class Module {
         this.enabled = state;
         if (state) onEnable();
         else onDisable();
+
+        if (mc != null && mc.player != null && !name.equals("HUD")) {
+            Notifications.push(name + (state ? " ON" : " OFF"), state ? 0xFF00C896 : 0xFF888894);
+        }
     }
 
     public void onEnable() {}
     public void onDisable() {}
     public void onTick() {}
-
-    // Return true to cancel the packet
     public boolean onSendPacket(Packet<?> packet) { return false; }
     public boolean onReceivePacket(Packet<?> packet) { return false; }
 }

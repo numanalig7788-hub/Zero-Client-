@@ -1,6 +1,8 @@
 package com.example.zeroclient.module;
 
 import com.example.zeroclient.module.impl.Fullbright;
+import com.example.zeroclient.module.impl.HudModule;
+import com.example.zeroclient.util.TpsTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 
@@ -9,14 +11,23 @@ import java.util.List;
 
 public class ModuleManager {
     private static final List<Module> modules = new ArrayList<>();
+    public static HudModule HUD;
 
     public static void init() {
         modules.clear();
-        // Register new modules here:
+        HUD = new HudModule();
+        modules.add(HUD);
         modules.add(new Fullbright());
     }
 
     public static List<Module> getModules() { return modules; }
+
+    public static Module getByName(String name) {
+        for (Module m : modules) {
+            if (m.getName().equalsIgnoreCase(name)) return m;
+        }
+        return null;
+    }
 
     public static List<Module> getByCategory(Category category) {
         List<Module> list = new ArrayList<>();
@@ -50,6 +61,7 @@ public class ModuleManager {
     }
 
     public static boolean onReceivePacket(Packet<?> packet) {
+        TpsTracker.onPacket(packet);
         boolean cancel = false;
         for (Module m : modules) {
             if (m.isEnabled() && m.onReceivePacket(packet)) cancel = true;

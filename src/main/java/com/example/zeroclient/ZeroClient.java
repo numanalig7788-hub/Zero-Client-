@@ -1,5 +1,7 @@
 package com.example.zeroclient;
 
+import com.example.zeroclient.config.ConfigManager;
+import com.example.zeroclient.module.Module;
 import com.example.zeroclient.module.ModuleManager;
 import com.example.zeroclient.ui.ClickGuiScreen;
 import com.example.zeroclient.ui.HudRenderer;
@@ -11,13 +13,18 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class ZeroClient implements ClientModInitializer {
     public static final String MOD_ID = "zero-client";
     private static KeyMapping guiKey;
+    private static final Map<Module, Boolean> keyStates = new HashMap<>();
 
     @Override
     public void onInitializeClient() {
         ModuleManager.init();
+        ConfigManager.load();
         HudRenderer.init();
 
         KeyMapping.Category keyCat = KeyMapping.Category.register(
@@ -33,8 +40,16 @@ public class ZeroClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (guiKey.consumeClick()) {
-                if (mc.screen == null) {
-                    mc.setScreen(new ClickGuiScreen());
+                if (mc.screen == null) mc.setScreen(new ClickGuiScreen());
+            }
+            if (mc.screen == null && mc.player != null) {
+                for (Module m : ModuleManager.getModules()) {
+                    int k = m.getKeybind();
+                    if (k <= 0) continue;
+                    boolean down = InputConstants.isKeyDown(mc.getWindow(), k);
+                    boolean wasDown = keyStates.getOrDefault(m, false);
+                    if (down && !wasDown) m.toggle();
+                    keyStates.put(m, down);
                 }
             }
             ModuleManager.onTick(mc);
