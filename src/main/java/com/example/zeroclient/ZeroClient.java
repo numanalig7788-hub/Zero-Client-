@@ -1,30 +1,43 @@
 package com.example.zeroclient;
 
-import net.fabricmc.api.ModInitializer;
-
+import com.example.zeroclient.module.ModuleManager;
+import com.example.zeroclient.ui.ClickGuiScreen;
+import com.example.zeroclient.ui.HudRenderer;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.glfw.GLFW;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+public class ZeroClient implements ClientModInitializer {
+    public static final String MOD_ID = "zero-client";
+    private static KeyMapping guiKey;
 
-public class ZeroClient implements ModInitializer {
-	public static final String MOD_ID = "zero-client";
+    @Override
+    public void onInitializeClient() {
+        ModuleManager.init();
+        HudRenderer.init();
 
-	// This logger is used to write text to the console and the log file.
-	// It is considered best practice to use your mod id as the logger's name.
-	// That way, it's clear which mod wrote info, warnings, and errors.
-	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+        KeyMapping.Category keyCat = KeyMapping.Category.register(
+            Identifier.fromNamespaceAndPath(MOD_ID, "main")
+        );
 
-	@Override
-	public void onInitialize() {
-		// This code runs as soon as Minecraft is in a mod-load-ready state.
-		// However, some things (like resources) may still be uninitialized.
-		// Proceed with mild caution.
+        guiKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+            "key.zero-client.clickgui",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_RIGHT_SHIFT,
+            keyCat
+        ));
 
-		LOGGER.info("Hello Fabric world!");
-	}
-
-	public static Identifier id(String path) {
-		return Identifier.fromNamespaceAndPath(MOD_ID, path);
-	}
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            while (guiKey.consumeClick()) {
+                if (mc.screen == null) {
+                    mc.setScreen(new ClickGuiScreen());
+                }
+            }
+            ModuleManager.onTick(mc);
+        });
+    }
 }
