@@ -14,7 +14,8 @@ import net.minecraft.world.phys.EntityHitResult;
 
 public class TriggerBot extends Module {
     private final NumberSetting cooldown = addSetting(new NumberSetting("Cooldown", 0.94, 0.80, 1.00, 0.01));
-    private final NumberSetting reactMs = addSetting(new NumberSetting("React ms", 130, 30, 280, 10));
+    private final NumberSetting reactMin = addSetting(new NumberSetting("React Min", 80, 0, 300, 5));
+    private final NumberSetting reactMax = addSetting(new NumberSetting("React Max", 120, 0, 300, 5));
     private final NumberSetting missChance = addSetting(new NumberSetting("Miss %", 7, 0, 25, 1));
     private final NumberSetting innerBox = addSetting(new NumberSetting("Inner Box", 0.85, 0.50, 1.00, 0.05));
     private final NumberSetting maxTurn = addSetting(new NumberSetting("Max Turn", 28, 8, 60, 2));
@@ -53,24 +54,20 @@ public class TriggerBot extends Module {
         if (mc.player == null || mc.level == null || mc.gameMode == null || !mc.player.isAlive()) return;
         long now = System.currentTimeMillis();
 
-        // Track camera turn speed to block mid-spin flick hits
         float curYaw = mc.player.getYRot();
         float curPitch = mc.player.getXRot();
         double turnSpeed = 0.0;
         if (hasPrevRot) {
-            float dy = RotationUtil.wrapDegrees(curYaw - prevYaw);
-            float dp = curPitch - prevPitch;
-            turnSpeed = Math.hypot(dy, dp);
+            turnSpeed = Math.hypot(RotationUtil.wrapDegrees(curYaw - prevYaw), curPitch - prevPitch);
         }
         prevYaw = curYaw;
         prevPitch = curPitch;
         hasPrevRot = true;
 
-        // Track hotbar slot switches (prevents unnatural 0-tick swap-and-hit)
         int slot = mc.player.getInventory().getSelectedSlot();
         if (slot != lastSlot) {
             lastSlot = slot;
-            swapReadyAtMs = now + RotationUtil.sampleHumanDelayMs(115.0, 0.22);
+            swapReadyAtMs = now + RotationUtil.sampleRangeMs(reactMin.get(), reactMax.get());
         }
 
         if (mc.screen != null) return;
@@ -82,7 +79,6 @@ public class TriggerBot extends Module {
         LivingEntity aimed = getValidCrosshairTarget();
 
         if (aimed == null) {
-            // Post-exit whiff: if target just slipped out during reaction delay, occasionally swing at air
             if (postExitWhiff.get() && pendingWhiff && currentTarget != null) {
                 long whiffWindow = 75L + PingUtil.getActionBufferMs();
                 if (now >= acquireReadyAtMs && now - lastTargetSeenMs <= whiffWindow && turnSpeed <= maxTurn.get() * 1.15) {
@@ -100,11 +96,9 @@ public class TriggerBot extends Module {
 
         lastTargetSeenMs = now;
 
-        // First frame crosshair lands on this target -> roll skewed human reaction delay
         if (aimed != currentTarget) {
             currentTarget = aimed;
-            double delayBase = reactMs.get() + Math.min(35.0, PingUtil.getEffectivePingMs() / 9.0);
-            acquireReadyAtMs = now + RotationUtil.sampleHumanDelayMs(delayBase, 0.28);
+            acquireReadyAtMs = now + RotationUtil.sampleRangeMs(reactMin.get(), reactMax.get());
             pendingWhiff = true;
             rollNextCooldown();
             return;
@@ -122,11 +116,9 @@ public class TriggerBot extends Module {
             if (!falling) return;
         }
 
-        // Intentional natural miss/whiff check (more likely on outer box edges)
         boolean inInner = RotationUtil.rayHitsInnerBox(mc, aimed, innerBox.get(), range.get());
         double missRoll = missChance.get() / 100.0;
         if (!inInner) {
-            // Edge graze: skip attacking or occasionally whiff realistically
             if (RotationUtil.nextDouble() < Math.max(0.45, missRoll * 2.0)) {
                 if (RotationUtil.nextDouble() < 0.25) doEmptySwing();
                 rollNextCooldown();
@@ -138,15 +130,13 @@ public class TriggerBot extends Module {
             return;
         }
 
-        // Exact vanilla attack + swing order
         mc.gameMode.attack(mc.player, aimed);
         mc.player.swing(InteractionHand.MAIN_HAND);
         pendingWhiff = false;
         rollNextCooldown();
 
-        // Small post-hit jitter avoids metronome precision
         if (RotationUtil.nextDouble() < 0.20) {
-            acquireReadyAtMs = now + RotationUtil.sampleHumanDelayMs(60.0, 0.30);
+            acquireReadyAtMs = now + RotationUtil.sampleRangeMs(reactMin.get() * 0.5, reactMax.get() * 0.5);
         }
     }
 

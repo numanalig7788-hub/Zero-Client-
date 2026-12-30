@@ -46,7 +46,6 @@ public class RotationUtil {
         return current + Math.copySign(speed, diff);
     }
 
-    // Exact Minecraft mouse sensitivity rotation quantum (degrees per raw pixel)
     public static double getGcdStep() {
         Minecraft mc = Minecraft.getInstance();
         double sens = mc.options.sensitivity().get();
@@ -54,7 +53,6 @@ public class RotationUtil {
         return f * f * f * 8.0 * 0.15;
     }
 
-    // Converts float rotation deltas into exact discrete mouse steps while keeping remainder
     public static float[] quantizeMouseDelta(double deltaYaw, double deltaPitch) {
         double gcd = getGcdStep();
         if (gcd <= 0.00001) return new float[]{(float) deltaYaw, (float) deltaPitch};
@@ -70,8 +68,6 @@ public class RotationUtil {
 
         remYaw -= outY;
         remPitch -= outP;
-
-        // Prevent stale accumulator drift
         remYaw = Math.max(-gcd, Math.min(gcd, remYaw));
         remPitch = Math.max(-gcd, Math.min(gcd, remPitch));
 
@@ -83,25 +79,26 @@ public class RotationUtil {
         remPitch = 0.0;
     }
 
-    // Skewed human-like delay (heavier tail on slower side, never flat uniform)
+    // Bell-curve (Gaussian) delay strictly inside [minMs, maxMs]
+    public static long sampleRangeMs(double minMs, double maxMs) {
+        double lo = Math.max(0.0, Math.min(minMs, maxMs));
+        double hi = Math.max(lo, Math.max(minMs, maxMs));
+        if (hi - lo < 0.5) return Math.round(lo);
+        double mid = (lo + hi) * 0.5;
+        double std = (hi - lo) / 4.0;
+        double val = mid + RNG.nextGaussian() * std;
+        return Math.round(Math.max(lo, Math.min(hi, val)));
+    }
+
     public static long sampleHumanDelayMs(double meanMs, double spreadRatio) {
         if (meanMs <= 0.0) return 0L;
-        double g = RNG.nextGaussian();
-        // Right-skewed log-normal-like shaping
-        double factor = Math.exp(g * spreadRatio);
+        double factor = Math.exp(RNG.nextGaussian() * spreadRatio);
         double val = meanMs * factor;
-        double min = meanMs * 0.55;
-        double max = meanMs * 2.15;
-        return Math.round(Math.max(min, Math.min(max, val)));
+        return Math.round(Math.max(meanMs * 0.55, Math.min(meanMs * 2.15, val)));
     }
 
-    public static double nextGaussian() {
-        return RNG.nextGaussian();
-    }
-
-    public static double nextDouble() {
-        return RNG.nextDouble();
-    }
+    public static double nextGaussian() { return RNG.nextGaussian(); }
+    public static double nextDouble() { return RNG.nextDouble(); }
 
     public static boolean isHoldingWeapon(Minecraft mc) {
         if (mc.player == null) return false;
@@ -112,7 +109,6 @@ public class RotationUtil {
                 || s.getItem() instanceof TridentItem;
     }
 
-    // Checks if player's current look ray hits the shrunken inner hitbox (ignores edge grazes)
     public static boolean rayHitsInnerBox(Minecraft mc, Entity target, double scale, double maxDist) {
         if (mc.player == null || target == null) return false;
         if (scale >= 0.999) return true;

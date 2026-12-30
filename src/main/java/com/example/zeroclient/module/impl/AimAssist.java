@@ -18,7 +18,8 @@ public class AimAssist extends Module {
     private final NumberSetting fov = addSetting(new NumberSetting("FOV", 60, 15, 180, 5));
     private final NumberSetting range = addSetting(new NumberSetting("Range", 4.2, 2.5, 6.0, 0.1));
     private final NumberSetting smooth = addSetting(new NumberSetting("Smooth", 0.65, 0.2, 0.95, 0.05));
-    private final NumberSetting reactionMs = addSetting(new NumberSetting("Reaction ms", 130, 0, 300, 10));
+    private final NumberSetting reactMin = addSetting(new NumberSetting("React Min", 80, 0, 300, 5));
+    private final NumberSetting reactMax = addSetting(new NumberSetting("React Max", 120, 0, 300, 5));
     private final ModeSetting aimPoint = addSetting(new ModeSetting("Aim Point", "Smart", "Smart", "Chest", "Upper"));
     private final BooleanSetting playersOnly = addSetting(new BooleanSetting("Players Only", true));
     private final BooleanSetting weaponOnly = addSetting(new BooleanSetting("Weapon Only", true));
@@ -58,19 +59,14 @@ public class AimAssist extends Module {
 
         long now = System.currentTimeMillis();
 
-        // Natural human reaction pause on target switch
         if (target != lastTarget) {
             lastTarget = target;
             lastYawSign = 0;
-            if (reactionMs.get() > 0) {
-                long pingBonus = Math.min(40L, PingUtil.getEffectivePingMs() / 8L);
-                pauseUntilMs = now + RotationUtil.sampleHumanDelayMs(reactionMs.get() + pingBonus, 0.25);
-            }
+            pauseUntilMs = now + RotationUtil.sampleRangeMs(reactMin.get(), reactMax.get());
             RotationUtil.resetAccumulator();
         }
         if (now < pauseUntilMs) return;
 
-        // Pick dynamic target point inside hitbox (never dead-center static pixel)
         Vec3 pt = computeAimPoint(target);
         float[] desired = RotationUtil.getYawPitchTo(pt);
 
@@ -79,11 +75,10 @@ public class AimAssist extends Module {
         float yawDiff = RotationUtil.wrapDegrees(desired[0] - curYaw);
         float pitchDiff = desired[1] - curPitch;
 
-        // Natural pause when target suddenly reverses strafe direction
         int sign = yawDiff > 1.2f ? 1 : (yawDiff < -1.2f ? -1 : 0);
         if (sign != 0 && lastYawSign != 0 && sign != lastYawSign && Math.abs(yawDiff) > 6.0f) {
-            if (reactionMs.get() > 0) {
-                pauseUntilMs = now + RotationUtil.sampleHumanDelayMs(reactionMs.get() * 0.75, 0.22);
+            if (reactMax.get() > 0) {
+                pauseUntilMs = now + RotationUtil.sampleRangeMs(reactMin.get() * 0.75, reactMax.get() * 0.75);
                 lastYawSign = sign;
                 return;
             }
@@ -91,17 +86,13 @@ public class AimAssist extends Module {
         if (sign != 0) lastYawSign = sign;
 
         double distAngle = Math.hypot(yawDiff, pitchDiff);
-        if (distAngle < 0.75) return; // Soft deadzone inside hitbox avoids robotic locking
+        if (distAngle < 0.75) return;
 
-        // S-curve speed scaling (slow near center, gentle peak in mid range)
         double curve = Math.min(1.0, distAngle / 20.0);
         double ease = 0.25 + 0.75 * (curve * curve * (3.0 - 2.0 * curve));
-
-        // Tiny ping-aware responsiveness boost (capped strictly)
         double pingScale = 1.0 + Math.min(0.14, PingUtil.getEffectivePingMs() / 1600.0);
         double maxStep = speed.get() * ease * pingScale * (1.0 - smooth.get() * 0.55);
 
-        // Subtle Gaussian micro-noise so consecutive deltas never look identical
         double noiseY = RotationUtil.nextGaussian() * 0.14;
         double noiseP = RotationUtil.nextGaussian() * 0.10;
 
@@ -110,11 +101,9 @@ public class AimAssist extends Module {
         if (vertical.get() && Math.abs(pitchDiff) > 0.6f) {
             rawDP = clampAbs(pitchDiff * (1.0 - smooth.get() * 0.55), maxStep * 0.65) + noiseP;
         } else if (vertical.get() && Math.abs(yawDiff) > 2.5f) {
-            // Avoid robotic pitch-frozen axis lock while turning horizontally
             rawDP = noiseP * 0.6;
         }
 
-        // Exact Minecraft sensitivity GCD quantization
         float[] q = RotationUtil.quantizeMouseDelta(rawDY, rawDP);
         if (q[0] == 0.0f && q[1] == 0.0f) return;
 
@@ -160,7 +149,6 @@ public class AimAssist extends Module {
             double fovDist = Math.hypot(dy, dp);
             if (fovDist > maxFov) continue;
 
-            // Slight hysteresis keeps focus on the current target instead of flickering
             double sticky = (le == lastTarget) ? 0.78 : 1.0;
             double score = (fovDist * 1.6 + dist * 4.0) * sticky;
             if (score < bestScore) {
