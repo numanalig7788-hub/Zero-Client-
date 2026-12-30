@@ -42,7 +42,8 @@ public class ZeroClient implements ClientModInitializer {
             keyCat
         ));
 
-        ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+        // START_CLIENT_TICK runs BEFORE movement packets & physics (prevents POST order anomalies)
+        ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             if (openHudNextTick) {
                 openHudNextTick = false;
                 mc.setScreen(new HudEditorScreen());

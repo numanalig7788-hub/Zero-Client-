@@ -27,14 +27,10 @@ public class AimHelper extends Module {
     }
 
     @Override
-    public void onEnable() {
-        hasPrev = false;
-    }
+    public void onEnable() { hasPrev = false; }
 
     @Override
-    public void onDisable() {
-        hasPrev = false;
-    }
+    public void onDisable() { hasPrev = false; }
 
     public void onRenderFrame() {
         if (!isEnabled() || mc.player == null || mc.level == null || !mc.player.isAlive()) {
@@ -68,16 +64,10 @@ public class AimHelper extends Module {
             prevYaw = curYaw; prevPitch = curPitch; return;
         }
 
-        // Gently dampen excess user turn speed while crossing over a target's hitbox
         double damp = (friction.get() / 100.0) * strength;
-        float[] q = RotationUtil.quantizeMouseDelta(-userDY * damp, -userDP * damp * 0.8);
-
-        float nextYaw = curYaw + q[0];
-        float nextPitch = RotationUtil.clampPitch(curPitch + q[1]);
-        mc.player.setYRot(nextYaw);
-        mc.player.setXRot(nextPitch);
-        prevYaw = nextYaw;
-        prevPitch = nextPitch;
+        RotationUtil.applyMouseTurn(mc, -userDY * damp, -userDP * damp * 0.8);
+        prevYaw = mc.player.getYRot();
+        prevPitch = mc.player.getXRot();
     }
 
     private double getTargetProximityStrength() {

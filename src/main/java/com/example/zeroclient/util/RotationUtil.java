@@ -40,38 +40,34 @@ public class RotationUtil {
         return Math.max(-90.0f, Math.min(90.0f, pitch));
     }
 
-    public static float smoothStep(float current, float target, float speed) {
-        float diff = wrapDegrees(target - current);
-        if (Math.abs(diff) <= speed) return target;
-        return current + Math.copySign(speed, diff);
-    }
-
-    public static double getGcdStep() {
+    public static double getMouseTurnMult() {
         Minecraft mc = Minecraft.getInstance();
         double sens = mc.options.sensitivity().get();
         double f = sens * 0.6 + 0.2;
-        return f * f * f * 8.0 * 0.15;
+        return f * f * f * 8.0;
     }
 
-    public static float[] quantizeMouseDelta(double deltaYaw, double deltaPitch) {
-        double gcd = getGcdStep();
-        if (gcd <= 0.00001) return new float[]{(float) deltaYaw, (float) deltaPitch};
+    // Applies exact integer mouse pixel steps through Entity.turn() (bit-identical to physical mouse)
+    public static boolean applyMouseTurn(Minecraft mc, double deltaYaw, double deltaPitch) {
+        if (mc.player == null) return false;
+        double mult = getMouseTurnMult();
+        double gcd = mult * 0.15;
+        if (gcd <= 0.00001) return false;
 
         remYaw += deltaYaw;
         remPitch += deltaPitch;
 
-        long stepsY = Math.round(remYaw / gcd);
-        long stepsP = Math.round(remPitch / gcd);
+        long pxY = Math.round(remYaw / gcd);
+        long pxP = Math.round(remPitch / gcd);
 
-        double outY = stepsY * gcd;
-        double outP = stepsP * gcd;
-
-        remYaw -= outY;
-        remPitch -= outP;
+        remYaw -= pxY * gcd;
+        remPitch -= pxP * gcd;
         remYaw = Math.max(-gcd, Math.min(gcd, remYaw));
         remPitch = Math.max(-gcd, Math.min(gcd, remPitch));
 
-        return new float[]{(float) outY, (float) outP};
+        if (pxY == 0L && pxP == 0L) return false;
+        mc.player.turn(pxY * mult, pxP * mult);
+        return true;
     }
 
     public static void resetAccumulator() {
@@ -79,7 +75,6 @@ public class RotationUtil {
         remPitch = 0.0;
     }
 
-    // Bell-curve (Gaussian) delay strictly inside [minMs, maxMs]
     public static long sampleRangeMs(double minMs, double maxMs) {
         double lo = Math.max(0.0, Math.min(minMs, maxMs));
         double hi = Math.max(lo, Math.max(minMs, maxMs));
@@ -88,13 +83,6 @@ public class RotationUtil {
         double std = (hi - lo) / 4.0;
         double val = mid + RNG.nextGaussian() * std;
         return Math.round(Math.max(lo, Math.min(hi, val)));
-    }
-
-    public static long sampleHumanDelayMs(double meanMs, double spreadRatio) {
-        if (meanMs <= 0.0) return 0L;
-        double factor = Math.exp(RNG.nextGaussian() * spreadRatio);
-        double val = meanMs * factor;
-        return Math.round(Math.max(meanMs * 0.55, Math.min(meanMs * 2.15, val)));
     }
 
     public static double nextGaussian() { return RNG.nextGaussian(); }

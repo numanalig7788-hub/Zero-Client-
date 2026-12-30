@@ -25,7 +25,7 @@ public class TriggerBot extends Module {
     private final NumberSetting missChance = addSetting(new NumberSetting("Miss %", 7, 0, 25, 1));
     private final NumberSetting innerBox = addSetting(new NumberSetting("Inner Box", 0.85, 0.50, 1.00, 0.05));
     private final NumberSetting maxTurn = addSetting(new NumberSetting("Max Turn", 28, 8, 60, 2));
-    private final NumberSetting range = addSetting(new NumberSetting("Range", 3.0, 2.5, 3.2, 0.05));
+    private final NumberSetting range = addSetting(new NumberSetting("Range", 3.0, 2.5, 3.0, 0.05));
     private final ModeSetting shieldMode = addSetting(new ModeSetting("Shield", "AxeOnly", "AxeOnly", "Pause", "Ignore"));
     private final BooleanSetting weaponAware = addSetting(new BooleanSetting("Weapon Sync", true));
     private final BooleanSetting postExitWhiff = addSetting(new BooleanSetting("Exit Whiff", true));
@@ -39,6 +39,7 @@ public class TriggerBot extends Module {
     private long acquireReadyAtMs = 0L;
     private long lastTargetSeenMs = 0L;
     private boolean pendingWhiff = false;
+    private boolean lastHitWasWhiff = false;
     private float nextCooldownTarget = 0.95f;
     private int lastSlot = -1;
     private long swapReadyAtMs = 0L;
@@ -53,6 +54,7 @@ public class TriggerBot extends Module {
     public void onDisable() {
         currentTarget = null;
         pendingWhiff = false;
+        lastHitWasWhiff = false;
         hasPrevRot = false;
     }
 
@@ -72,7 +74,7 @@ public class TriggerBot extends Module {
             rollNextCooldown();
         }
 
-        if (mc.screen != null) return;
+        if (mc.screen != null || ShieldBreaker.isBusy()) return;
         if (pauseOnUse.get() && mc.player.isUsingItem()) return;
         if (holdClick.get() && !mc.options.keyAttack.isDown()) return;
         if (weaponOnly.get() && !RotationUtil.isHoldingWeapon(mc)) return;
@@ -81,10 +83,13 @@ public class TriggerBot extends Module {
         LivingEntity aimed = getValidCrosshairTarget();
 
         if (aimed == null) {
-            if (postExitWhiff.get() && pendingWhiff && currentTarget != null) {
+            if (postExitWhiff.get() && pendingWhiff && currentTarget != null && !lastHitWasWhiff) {
                 long whiffWindow = 75L + PingUtil.getActionBufferMs();
                 if (now >= acquireReadyAtMs && now - lastTargetSeenMs <= whiffWindow && turnSpeed <= maxTurn.get() * 1.15) {
-                    if (isChargeReady() && RotationUtil.nextDouble() < 0.38) doEmptySwing();
+                    if (isChargeReady() && RotationUtil.nextDouble() < 0.38) {
+                        doEmptySwing();
+                        lastHitWasWhiff = true;
+                    }
                 }
             }
             if (now - lastTargetSeenMs > 90L + PingUtil.getActionBufferMs()) {
@@ -106,15 +111,15 @@ public class TriggerBot extends Module {
 
         if (now < acquireReadyAtMs || turnSpeed > maxTurn.get() || !isChargeReady()) return;
 
-        // Shield handling
         if (aimed.isBlocking()) {
             String sm = shieldMode.get();
             if (sm.equals("Pause")) return;
             if (sm.equals("AxeOnly") && !isHoldingAxe()) return;
         }
 
+        // Uses deltaMovement.y because client fallDistance stays 0 in 1.21.4+ multiplayer
         if (critsOnly.get()) {
-            boolean falling = mc.player.fallDistance > 0.08f
+            boolean falling = mc.player.getDeltaMovement().y < -0.04
                     && !mc.player.onGround()
                     && !mc.player.onClimbable()
                     && !mc.player.isInWater();
@@ -125,12 +130,16 @@ public class TriggerBot extends Module {
         double missRoll = missChance.get() / 100.0;
         if (!inInner) {
             if (RotationUtil.nextDouble() < Math.max(0.45, missRoll * 2.0)) {
-                if (RotationUtil.nextDouble() < 0.25) doEmptySwing();
+                if (!lastHitWasWhiff && RotationUtil.nextDouble() < 0.25) {
+                    doEmptySwing();
+                    lastHitWasWhiff = true;
+                }
                 rollNextCooldown();
                 return;
             }
-        } else if (missRoll > 0.0 && RotationUtil.nextDouble() < missRoll) {
+        } else if (!lastHitWasWhiff && missRoll > 0.0 && RotationUtil.nextDouble() < missRoll) {
             doEmptySwing();
+            lastHitWasWhiff = true;
             rollNextCooldown();
             return;
         }
@@ -138,6 +147,7 @@ public class TriggerBot extends Module {
         mc.gameMode.attack(mc.player, aimed);
         mc.player.swing(InteractionHand.MAIN_HAND);
         pendingWhiff = false;
+        lastHitWasWhiff = false;
         rollNextCooldown();
 
         if (RotationUtil.nextDouble() < 0.22) {
@@ -147,7 +157,6 @@ public class TriggerBot extends Module {
 
     private long rollReactionDelay() {
         double lo = reactMin.get(), hi = reactMax.get();
-        // Rare right-tail slow outlier keeps reaction distribution naturally skewed
         if (outlierPct.get() > 0 && RotationUtil.nextDouble() < (outlierPct.get() / 100.0)) {
             double baseHi = Math.max(lo, hi);
             return RotationUtil.sampleRangeMs(baseHi + 25.0, baseHi + 85.0);
@@ -162,7 +171,7 @@ public class TriggerBot extends Module {
         if (playersOnly.get() && !(le instanceof Player)) return null;
         if (FriendManager.isFriend(le)) return null;
         if (le.isSpectator()) return null;
-        if (mc.player.distanceTo(le) > range.get() + 0.5) return null;
+        if (mc.player.distanceTo(le) > range.get() + 0.35) return null;
         return le;
     }
 
@@ -181,7 +190,6 @@ public class TriggerBot extends Module {
 
     private void rollNextCooldown() {
         double base = cooldown.get();
-        // Heavy weapons (Axe/Mace) charge slower -> wait closer to full charge naturally
         if (weaponAware.get() && mc.player != null) {
             Item item = mc.player.getMainHandItem().getItem();
             if (item instanceof AxeItem || item instanceof MaceItem) {

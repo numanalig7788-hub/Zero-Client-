@@ -33,11 +33,15 @@ public class AimAssist extends Module {
     private Entity lastTarget = null;
     private int lastYawSign = 0;
     private long pauseUntilMs = 0L;
-    private double driftPhase = 0.0;
     private long lastFrameNs = -1L;
     private float lastAppliedYaw = 0f, lastAppliedPitch = 0f;
     private boolean hasApplied = false;
     private long lastUserMoveMs = 0L;
+
+    // Non-periodic smooth random-walk hitbox offsets
+    private double offX = 0.0, offY = 0.62, offZ = 0.0;
+    private double goalX = 0.0, goalY = 0.62, goalZ = 0.0;
+    private long nextOffsetPickMs = 0L;
 
     public AimAssist() {
         super("AimAssist", Category.COMBAT);
@@ -69,7 +73,6 @@ public class AimAssist extends Module {
         float curPitch = mc.player.getXRot();
         long now = System.currentTimeMillis();
 
-        // Detect actual player camera input vs our own applied steps
         if (!hasApplied) {
             lastAppliedYaw = curYaw;
             lastAppliedPitch = curPitch;
@@ -103,13 +106,14 @@ public class AimAssist extends Module {
             lastTarget = target;
             lastYawSign = 0;
             pauseUntilMs = now + RotationUtil.sampleRangeMs(reactMin.get(), reactMax.get());
+            nextOffsetPickMs = 0L;
             RotationUtil.resetAccumulator();
         }
         if (now < pauseUntilMs) {
             lastAppliedYaw = curYaw; lastAppliedPitch = curPitch; return;
         }
 
-        Vec3 pt = computeAimPoint(target, deltaSec);
+        Vec3 pt = computeAimPoint(target, now, deltaSec);
         float[] desired = RotationUtil.getYawPitchTo(pt);
         float yawDiff = RotationUtil.wrapDegrees(desired[0] - curYaw);
         float pitchDiff = desired[1] - curPitch;
@@ -130,52 +134,55 @@ public class AimAssist extends Module {
             lastAppliedYaw = curYaw; lastAppliedPitch = curPitch; return;
         }
 
-        // Scale smoothly to frame deltaTime (reference = 20 TPS)
         double frameScale = deltaSec * 20.0;
+        double sqrtScale = Math.sqrt(frameScale);
         double curve = Math.min(1.0, (distAngle - deadzone.get()) / 20.0);
         double ease = 0.22 + 0.78 * (curve * curve * (3.0 - 2.0 * curve));
-        double pingScale = 1.0 + Math.min(0.14, PingUtil.getEffectivePingMs() / 1600.0);
+        double pingScale = 1.0 + Math.min(0.12, PingUtil.getEffectivePingMs() / 1800.0);
 
         double maxH = hSpeed.get() * ease * pingScale * (1.0 - smooth.get() * 0.55) * frameScale;
         double maxV = vSpeed.get() * ease * pingScale * (1.0 - smooth.get() * 0.60) * frameScale;
 
-        double noiseY = RotationUtil.nextGaussian() * 0.08 * frameScale;
-        double noiseP = RotationUtil.nextGaussian() * 0.06 * frameScale;
+        double noiseY = RotationUtil.nextGaussian() * 0.06 * sqrtScale;
+        double noiseP = RotationUtil.nextGaussian() * 0.04 * sqrtScale;
 
         double rawDY = clampAbs(yawDiff * (1.0 - smooth.get() * 0.45) * frameScale, maxH) + noiseY;
         double rawDP = 0.0;
         if (vSpeed.get() > 0.01 && Math.abs(pitchDiff) > Math.max(0.5, deadzone.get() * 0.5)) {
             rawDP = clampAbs(pitchDiff * (1.0 - smooth.get() * 0.55) * frameScale, maxV) + noiseP;
         } else if (vSpeed.get() > 0.01 && Math.abs(yawDiff) > 2.5f) {
-            rawDP = noiseP * 0.6;
+            rawDP = noiseP * 0.5;
         }
 
-        float[] q = RotationUtil.quantizeMouseDelta(rawDY, rawDP);
-        if (q[0] == 0.0f && q[1] == 0.0f) {
-            lastAppliedYaw = curYaw; lastAppliedPitch = curPitch; return;
-        }
-
-        float nextYaw = curYaw + q[0];
-        float nextPitch = RotationUtil.clampPitch(curPitch + q[1]);
-        mc.player.setYRot(nextYaw);
-        mc.player.setXRot(nextPitch);
-        lastAppliedYaw = nextYaw;
-        lastAppliedPitch = nextPitch;
+        RotationUtil.applyMouseTurn(mc, rawDY, rawDP);
+        lastAppliedYaw = mc.player.getYRot();
+        lastAppliedPitch = mc.player.getXRot();
     }
 
-    private Vec3 computeAimPoint(LivingEntity target, double deltaSec) {
-        AABB b = target.getBoundingBox();
-        double h = b.maxY - b.minY;
-        driftPhase += (2.1 + Math.abs(RotationUtil.nextGaussian()) * 0.5) * deltaSec;
+    private Vec3 computeAimPoint(LivingEntity target, long now, double deltaSec) {
+        if (now >= nextOffsetPickMs) {
+            nextOffsetPickMs = now + RotationUtil.sampleRangeMs(450, 900);
+            double baseY = switch (aimPoint.get()) {
+                case "Upper" -> 0.78;
+                case "Chest" -> 0.56;
+                default -> 0.63;
+            };
+            goalY = Math.max(0.28, Math.min(0.86, baseY + RotationUtil.nextGaussian() * 0.07));
+            goalX = Math.max(-0.18, Math.min(0.18, RotationUtil.nextGaussian() * 0.09));
+            goalZ = Math.max(-0.18, Math.min(0.18, RotationUtil.nextGaussian() * 0.09));
+        }
 
-        double heightFrac = switch (aimPoint.get()) {
-            case "Upper" -> 0.78 + Math.sin(driftPhase * 0.7) * 0.06;
-            case "Chest" -> 0.56 + Math.sin(driftPhase * 0.5) * 0.05;
-            default -> 0.62 + Math.sin(driftPhase * 0.6) * 0.12;
-        };
-        double sideDrift = Math.sin(driftPhase * 0.9) * (b.maxX - b.minX) * 0.16;
-        double zDrift = Math.cos(driftPhase * 0.7) * (b.maxZ - b.minZ) * 0.16;
-        return new Vec3(b.getCenter().x + sideDrift, b.minY + h * Math.max(0.25, Math.min(0.88, heightFrac)), b.getCenter().z + zDrift);
+        double lerp = Math.min(1.0, deltaSec * 3.5);
+        offX += (goalX - offX) * lerp;
+        offY += (goalY - offY) * lerp;
+        offZ += (goalZ - offZ) * lerp;
+
+        AABB b = target.getBoundingBox();
+        return new Vec3(
+                b.getCenter().x + (b.maxX - b.minX) * offX,
+                b.minY + (b.maxY - b.minY) * offY,
+                b.getCenter().z + (b.maxZ - b.minZ) * offZ
+        );
     }
 
     private LivingEntity findTarget() {

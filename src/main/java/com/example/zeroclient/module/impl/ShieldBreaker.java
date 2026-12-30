@@ -21,7 +21,7 @@ public class ShieldBreaker extends Module {
     private final NumberSetting reactMax = addSetting(new NumberSetting("React Max", 120, 30, 250, 5));
     private final NumberSetting backMin = addSetting(new NumberSetting("Back Min", 110, 40, 250, 10));
     private final NumberSetting backMax = addSetting(new NumberSetting("Back Max", 170, 40, 300, 10));
-    private final NumberSetting range = addSetting(new NumberSetting("Range", 3.0, 2.5, 3.2, 0.05));
+    private final NumberSetting range = addSetting(new NumberSetting("Range", 3.0, 2.5, 3.0, 0.05));
     private final BooleanSetting autoTrigger = addSetting(new BooleanSetting("Auto Break", true));
     private final BooleanSetting playersOnly = addSetting(new BooleanSetting("Players Only", true));
 
@@ -31,6 +31,11 @@ public class ShieldBreaker extends Module {
 
     public ShieldBreaker() {
         super("ShieldBreaker", Category.COMBAT);
+    }
+
+    public static boolean isBusy() {
+        ShieldBreaker mod = ModuleManager.SHIELD_BREAKER;
+        return mod != null && mod.isEnabled() && mod.state != State.IDLE;
     }
 
     @Override
@@ -97,7 +102,7 @@ public class ShieldBreaker extends Module {
         if (!(e instanceof LivingEntity le) || le == mc.player || !le.isAlive()) return false;
         if (playersOnly.get() && !(le instanceof Player)) return false;
         if (FriendManager.isFriend(le)) return false;
-        if (mc.player.distanceTo(le) > range.get() + 0.5) return false;
+        if (mc.player.distanceTo(le) > range.get()) return false;
         return le.isBlocking();
     }
 
