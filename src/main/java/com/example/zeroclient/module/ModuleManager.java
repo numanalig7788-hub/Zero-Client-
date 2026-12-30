@@ -2,6 +2,7 @@ package com.example.zeroclient.module;
 
 import com.example.zeroclient.module.impl.Fullbright;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.Packet;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,9 +16,7 @@ public class ModuleManager {
         modules.add(new Fullbright());
     }
 
-    public static List<Module> getModules() {
-        return modules;
-    }
+    public static List<Module> getModules() { return modules; }
 
     public static List<Module> getByCategory(Category category) {
         List<Module> list = new ArrayList<>();
@@ -38,9 +37,23 @@ public class ModuleManager {
     public static void onTick(Minecraft mc) {
         if (mc.player == null || mc.level == null) return;
         for (Module m : modules) {
-            if (m.isEnabled()) {
-                m.onTick();
-            }
+            if (m.isEnabled()) m.onTick();
         }
+    }
+
+    public static boolean onSendPacket(Packet<?> packet) {
+        boolean cancel = false;
+        for (Module m : modules) {
+            if (m.isEnabled() && m.onSendPacket(packet)) cancel = true;
+        }
+        return cancel;
+    }
+
+    public static boolean onReceivePacket(Packet<?> packet) {
+        boolean cancel = false;
+        for (Module m : modules) {
+            if (m.isEnabled() && m.onReceivePacket(packet)) cancel = true;
+        }
+        return cancel;
     }
 }

@@ -1,5 +1,6 @@
 package com.example.zeroclient.mixin;
 
+import com.example.zeroclient.module.ModuleManager;
 import io.netty.channel.ChannelHandlerContext;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
@@ -12,11 +13,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ConnectionMixin {
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"), cancellable = true)
     private void onSendPacket(Packet<?> packet, CallbackInfo ci) {
-        // Outgoing packet hook
+        if (ModuleManager.onSendPacket(packet)) ci.cancel();
     }
 
     @Inject(method = "channelRead0(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"), cancellable = true)
     private void onReceivePacket(ChannelHandlerContext ctx, Packet<?> packet, CallbackInfo ci) {
-        // Incoming packet hook
+        if (ModuleManager.onReceivePacket(packet)) ci.cancel();
     }
 }
