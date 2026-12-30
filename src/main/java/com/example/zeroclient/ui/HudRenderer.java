@@ -32,7 +32,7 @@ public class HudRenderer {
 
     private static void render(GuiGraphics g, DeltaTracker dt) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null && mc.screen == null && ModuleManager.AIM_ASSIST != null) ModuleManager.AIM_ASSIST.onRenderFrame();
+        if (mc.player != null && mc.screen == null) { if (ModuleManager.AIM_HELPER != null) ModuleManager.AIM_HELPER.onRenderFrame(); if (ModuleManager.AIM_ASSIST != null) ModuleManager.AIM_ASSIST.onRenderFrame(); }
         if (mc.player == null || mc.options.hideGui || mc.screen instanceof HudEditorScreen) return;
         renderElements(g, mc, false);
     }
