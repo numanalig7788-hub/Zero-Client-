@@ -3,7 +3,8 @@
   "package": "com.example.zeroclient.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "ConnectionMixin"
+    "ConnectionMixin",
+    "ClientPacketListenerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

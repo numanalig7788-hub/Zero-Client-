@@ -4,6 +4,7 @@ import com.example.zeroclient.config.ConfigManager;
 import com.example.zeroclient.module.Module;
 import com.example.zeroclient.module.ModuleManager;
 import com.example.zeroclient.ui.ClickGuiScreen;
+import com.example.zeroclient.ui.HudEditorScreen;
 import com.example.zeroclient.ui.HudRenderer;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
@@ -19,7 +20,10 @@ import java.util.Map;
 public class ZeroClient implements ClientModInitializer {
     public static final String MOD_ID = "zero-client";
     private static KeyMapping guiKey;
+    private static boolean openHudNextTick = false;
     private static final Map<Module, Boolean> keyStates = new HashMap<>();
+
+    public static void requestHudEditor() { openHudNextTick = true; }
 
     @Override
     public void onInitializeClient() {
@@ -39,6 +43,11 @@ public class ZeroClient implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (openHudNextTick) {
+                openHudNextTick = false;
+                mc.setScreen(new HudEditorScreen());
+                return;
+            }
             while (guiKey.consumeClick()) {
                 if (mc.screen == null) mc.setScreen(new ClickGuiScreen());
             }

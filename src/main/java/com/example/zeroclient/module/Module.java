@@ -1,5 +1,6 @@
 package com.example.zeroclient.module;
 
+import com.example.zeroclient.config.ConfigManager;
 import com.example.zeroclient.setting.Setting;
 import com.example.zeroclient.util.Notifications;
 import net.minecraft.client.Minecraft;
@@ -35,9 +36,7 @@ public abstract class Module {
     public int getKeybind() { return keybind; }
     public void setKeybind(int keybind) { this.keybind = keybind; }
 
-    public void toggle() {
-        setEnabled(!enabled);
-    }
+    public void toggle() { setEnabled(!enabled); }
 
     public void setEnabled(boolean state) {
         if (this.enabled == state) return;
@@ -45,8 +44,9 @@ public abstract class Module {
         if (state) onEnable();
         else onDisable();
 
-        if (mc != null && mc.player != null && !name.equals("HUD")) {
-            Notifications.push(name + (state ? " ON" : " OFF"), state ? 0xFF00C896 : 0xFF888894);
+        if (!ConfigManager.isLoading && mc != null && mc.player != null && !name.equals("HUD")) {
+            int acc = ModuleManager.HUD == null ? 0xFF00C896 : ModuleManager.HUD.getAccentColor();
+            Notifications.push(name + (state ? " ON" : " OFF"), state ? acc : 0xFF888894);
         }
     }
 
