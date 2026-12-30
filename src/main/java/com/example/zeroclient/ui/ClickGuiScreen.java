@@ -209,6 +209,7 @@ public class ClickGuiScreen extends Screen {
                 y += ROW_H;
             }
         }
+        drawScrollBar(g, mainX + mainW - 3, listTop, listBot, Math.max(ROW_H, mods.size() * ROW_H), mainScroll, acc);
         g.disableScissor();
     }
 
@@ -253,6 +254,7 @@ public class ClickGuiScreen extends Screen {
                 y += SET_H;
             }
         }
+        drawScrollBar(g, mainX + mainW - 3, listTop, listBot, Math.max(ROW_H, settings.size() * SET_H), mainScroll, acc);
         g.disableScissor();
     }
 
@@ -437,6 +439,16 @@ public class ClickGuiScreen extends Screen {
         g.fill(x, y, x + 2, y + 2, col);
         g.fill(x, y + 5, x + 2, y + 7, col);
         g.fill(x, y + 10, x + 2, y + 12, col);
+    }
+
+    private void drawScrollBar(GuiGraphics g, int x, int top, int bot, int contentH, double scroll, int acc) {
+        int viewH = bot - top;
+        if (contentH <= viewH || viewH <= 4) return;
+        int thumbH = Math.max(14, (int) Math.round(viewH * (viewH / (double) contentH)));
+        double maxScroll = contentH - viewH;
+        int ty = top + (int) Math.round((viewH - thumbH) * (scroll / maxScroll));
+        g.fill(x, top, x + 2, bot, 0xFF222228);
+        g.fill(x, ty, x + 2, ty + thumbH, acc);
     }
 
     private void drawCatIcon(GuiGraphics g, Category cat, int x, int y, int col) {

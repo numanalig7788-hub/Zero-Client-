@@ -7,8 +7,10 @@ import com.example.zeroclient.setting.ModeSetting;
 import com.example.zeroclient.setting.NumberSetting;
 import com.example.zeroclient.setting.Setting;
 import com.example.zeroclient.ui.HudLayout;
+import com.example.zeroclient.util.FriendManager;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -16,6 +18,8 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ConfigManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -64,6 +68,10 @@ public class ConfigManager {
             hud.addProperty("toastY", HudLayout.toastY);
             root.add("hudLayout", hud);
 
+            JsonArray fr = new JsonArray();
+            for (String f : FriendManager.getAll()) fr.add(f);
+            root.add("friends", fr);
+
             JsonObject mods = new JsonObject();
             for (Module m : ModuleManager.getModules()) {
                 JsonObject obj = new JsonObject();
@@ -104,6 +112,12 @@ public class ConfigManager {
                 if (h.has("arrayRightX")) HudLayout.arrayRightX = HudLayout.clamp(h.get("arrayRightX").getAsDouble());
                 if (h.has("arrayY")) HudLayout.arrayY = HudLayout.clamp(h.get("arrayY").getAsDouble());
                 if (h.has("toastY")) HudLayout.toastY = HudLayout.clamp(h.get("toastY").getAsDouble());
+            }
+
+            if (root.has("friends")) {
+                List<String> fl = new ArrayList<>();
+                for (JsonElement el : root.getAsJsonArray("friends")) fl.add(el.getAsString());
+                FriendManager.setAll(fl);
             }
 
             if (root.has("modules")) {

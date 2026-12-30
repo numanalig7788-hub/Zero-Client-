@@ -17,13 +17,15 @@ public class ModuleManager {
     private static final List<Module> modules = new ArrayList<>();
     public static HudModule HUD;
     public static PingModule PING;
+    public static AimAssist AIM_ASSIST;
 
     public static void init() {
         modules.clear();
         HUD = new HudModule();
         PING = new PingModule();
+        AIM_ASSIST = new AimAssist();
 
-        modules.add(new AimAssist());
+        modules.add(AIM_ASSIST);
         modules.add(new TriggerBot());
         modules.add(HUD);
         modules.add(new Fullbright());

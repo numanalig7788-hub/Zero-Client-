@@ -5,10 +5,13 @@ import com.example.zeroclient.config.ConfigManager;
 import com.example.zeroclient.module.Module;
 import com.example.zeroclient.module.ModuleManager;
 import com.example.zeroclient.util.ChatUtil;
+import com.example.zeroclient.util.FriendManager;
 import com.example.zeroclient.util.Notifications;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
 
 public class CommandManager {
     public static boolean handle(String message) {
@@ -21,6 +24,7 @@ public class CommandManager {
             case "help" -> {
                 ChatUtil.send(".t <mod> - Toggle module");
                 ChatUtil.send(".bind <mod> <key|none> - Set keybind");
+                ChatUtil.send(".friend add|del|list|clear <name>");
                 ChatUtil.send(".p <name> - Switch/load profile");
                 ChatUtil.send(".save - Save current profile");
                 ChatUtil.send(".hud - Open drag-and-drop HUD Editor");
@@ -33,6 +37,29 @@ public class CommandManager {
                 m.toggle();
                 ConfigManager.save();
                 ChatUtil.send(m.getName() + " is now " + (m.isEnabled() ? "ON" : "OFF"));
+            }
+            case "friend", "f" -> {
+                if (parts.length < 2) { ChatUtil.send("Usage: .friend add|del|list|clear <name>"); return true; }
+                String sub = parts[1].toLowerCase();
+                if (sub.equals("list")) {
+                    List<String> all = FriendManager.getAll();
+                    ChatUtil.send(all.isEmpty() ? "No friends added." : "Friends: " + String.join(", ", all));
+                } else if (sub.equals("clear")) {
+                    FriendManager.clear();
+                    ConfigManager.save();
+                    ChatUtil.send("Cleared friends list.");
+                } else if ((sub.equals("add") || sub.equals("del") || sub.equals("remove")) && parts.length >= 3) {
+                    if (sub.equals("add")) {
+                        FriendManager.add(parts[2]);
+                        ChatUtil.send("Added friend: " + parts[2]);
+                    } else {
+                        FriendManager.remove(parts[2]);
+                        ChatUtil.send("Removed friend: " + parts[2]);
+                    }
+                    ConfigManager.save();
+                } else {
+                    ChatUtil.send("Usage: .friend add|del|list|clear <name>");
+                }
             }
             case "bind" -> {
                 if (parts.length < 3) { ChatUtil.send("Usage: .bind <module> <key|none>"); return true; }
